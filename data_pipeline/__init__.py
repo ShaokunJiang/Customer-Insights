@@ -1,4 +1,6 @@
-from .data_loaders import load_data
-from .data_output import save_data
-from .data_processor import process_data, create_cleaning_report, handle_missing, remove_duplicates, remove_outliers
-from .data_validator import validate_dataframe
+"""Shared data loading, validation and processing, plus the segmentation feature.
+
+Import what you need from its module directly, for example:
+    from data_pipeline.data_loaders import load_data
+    from data_pipeline.segmentation.clustering import predict_ad
+"""

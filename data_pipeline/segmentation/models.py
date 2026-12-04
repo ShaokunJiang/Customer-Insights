@@ -3,37 +3,19 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from .storage import CUSTOMER_COLUMNS
+from data_pipeline.models import ValidationSettings
 
-TEXT_COLUMNS = ["Education", "Marital_Status", "Dt_Customer"]
-NUMERIC_COLUMNS = [column for column in CUSTOMER_COLUMNS if column not in TEXT_COLUMNS]
+from .schema import CUSTOMER_COLUMNS, NUMERIC_COLUMNS
 
 # Values found in the training data, handy for Streamlit dropdowns.
 EDUCATION_LEVELS = ["Basic", "2n Cycle", "Graduation", "Master", "PhD"]
 MARITAL_STATUSES = ["Single", "Together", "Married", "Divorced", "Widow"]
 
-
-class HealthResponse(BaseModel):
-    status: str
-    version: str
-
-
-class DatasetInfo(BaseModel):
-    id: int
-    filename: str
-    rows: int
-    columns: int
-    column_names: list[str]
-
-
-class ValidationSettings(BaseModel):
-    required_columns: list[str] = Field(default_factory=lambda: list(CUSTOMER_COLUMNS))
-    numeric_columns: list[str] = Field(default_factory=lambda: list(NUMERIC_COLUMNS))
-
-
-class MissingSettings(BaseModel):
-    enabled: bool = True
-    axis: Literal["rows", "columns"] = "rows"
+# Validation rules to pass to the data pipeline for this feature's CSV.
+CUSTOMER_VALIDATION = ValidationSettings(
+    required_columns=["ID"] + CUSTOMER_COLUMNS,
+    numeric_columns=["ID"] + NUMERIC_COLUMNS,
+)
 
 
 class CustomerInput(BaseModel):
