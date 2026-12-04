@@ -3,16 +3,11 @@ from datetime import date
 
 import pandas as pd
 
-from .database import get_connection, initialize_database
+from core.database import get_connection
+
+from .schema import CUSTOMER_COLUMNS, DEFAULT_DB_PATH, create_customer_table
 
 logger = logging.getLogger(__name__)
-
-CUSTOMER_COLUMNS = [
-    "Year_Birth", "Education", "Marital_Status", "Income", "Kidhome", "Teenhome",
-    "Dt_Customer", "Recency", "MntWines", "MntFruits", "MntMeatProducts",
-    "MntFishProducts", "MntSweetProducts", "MntGoldProds", "NumDealsPurchases",
-    "NumWebPurchases", "NumCatalogPurchases", "NumStorePurchases", "NumWebVisitsMonth",
-]
 
 # New users get IDs from here up, so they never collide with training IDs.
 USER_ID_START = 100000
@@ -21,9 +16,9 @@ TRAINING_DATE_FORMAT = "%d-%m-%Y"
 
 
 class CustomerStorage:
-    def __init__(self, db_path="data/customer-data.db"):
+    def __init__(self, db_path=DEFAULT_DB_PATH):
         self.db_path = db_path
-        initialize_database(self.db_path)
+        create_customer_table(self.db_path)
 
     @staticmethod
     def _validate_columns(columns):
