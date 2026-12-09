@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import silhouette_score
 from sklearn.pipeline import Pipeline
@@ -30,8 +31,9 @@ DEFAULT_MODEL_PATH = "data/segmentation_model.joblib"
 DEFAULT_ADS_PATH = "fixtures/grocery_advertisements_dataset.csv"
 DEFAULT_N_CLUSTERS = 3
 
+# ---------------------------------------------------------------------------
 # Column groups
-# 
+# ---------------------------------------------------------------------------
 # Category name (as written in the ads file) -> customer spend column
 SPEND_COLUMNS = {
     "Wines": "MntWines",
@@ -65,7 +67,9 @@ MIN_AGE, MAX_AGE = 16, 100
 MAX_INCOME = 200_000
 
 
+# ---------------------------------------------------------------------------
 # Features
+# ---------------------------------------------------------------------------
 def _shares(df, columns):
     """Each column as a fraction of the row's total. Rows with a 0 total get 0s."""
     totals = df[columns].sum(axis=1)
@@ -113,7 +117,9 @@ def remove_outliers(features):
     return features[keep]
 
 
+# ---------------------------------------------------------------------------
 # Model
+# ---------------------------------------------------------------------------
 def make_pipeline(n_clusters=DEFAULT_N_CLUSTERS, random_state=42):
     """Fill missing values -> scale -> cluster.
 
@@ -129,7 +135,9 @@ def make_pipeline(n_clusters=DEFAULT_N_CLUSTERS, random_state=42):
 
 def evaluate_k(features, k_values=range(2, 9)):
     """Fit one model per k and report inertia and silhouette score.
-.
+
+    Inertia always falls as k grows; look for the "elbow" where it stops
+    falling quickly. Silhouette is higher when clusters are well separated.
     """
     rows = []
     for k in k_values:
@@ -219,6 +227,10 @@ def ad_mismatch(cluster, ad):
 
 def assign_ads(profile, ads):
     """Map each cluster number to the best-fitting ad ID.
+
+    When there are at least as many clusters as ads, every ad gets at least
+    one cluster (the closest one), and any extra clusters go to their own
+    best fit. With fewer clusters than ads, each cluster takes its best fit.
     """
     scores = pd.DataFrame(
         [[ad_mismatch(cluster, ad) for ad in ads] for _, cluster in profile.iterrows()],
@@ -236,11 +248,14 @@ def assign_ads(profile, ads):
     return mapping, scores.round(2)
 
 
+# ---------------------------------------------------------------------------
 # Train and predict
+# ---------------------------------------------------------------------------
 def train(training_df, n_clusters=DEFAULT_N_CLUSTERS, model_path=DEFAULT_MODEL_PATH,
           ads_path=DEFAULT_ADS_PATH):
     """Fit on training customers, match clusters to ads, save and return the model."""
-    features = remove_outliers(build_features(training_df))
+    all_features = build_features(training_df)
+    features = remove_outliers(all_features)
 
     pipeline = make_pipeline(n_clusters)
     labels = pipeline.fit_predict(features)
@@ -249,6 +264,12 @@ def train(training_df, n_clusters=DEFAULT_N_CLUSTERS, model_path=DEFAULT_MODEL_P
     ads = load_ads(ads_path)
     mapping, scores = assign_ads(profile, ads)
 
+    # Squash the scaled features down to 2 dimensions so the clusters can be plotted.
+    scaled = pipeline[:-1].transform(features)
+    pca = PCA(n_components=2, random_state=42)
+    points = pca.fit_transform(scaled)
+    plot_points = pd.DataFrame({"x": points[:, 0], "y": points[:, 1], "segment": labels})
+
     model = {
         "pipeline": pipeline,
         "features": FEATURE_COLUMNS,
@@ -256,6 +277,16 @@ def train(training_df, n_clusters=DEFAULT_N_CLUSTERS, model_path=DEFAULT_MODEL_P
         "ads": {ad["id"]: ad for ad in ads},
         "segment_to_ad": mapping,
         "ad_scores": scores,
+        # Saved so the app can show how the model was built
+        "training_summary": {
+            "n_customers": int(len(all_features)),
+            "n_dropped": int(len(all_features) - len(features)),
+            "n_used": int(len(features)),
+            "n_clusters": int(n_clusters),
+        },
+        "k_evaluation": evaluate_k(features),
+        "plot_points": plot_points,
+        "plot_variance_explained": [float(v) for v in pca.explained_variance_ratio_],
     }
     Path(model_path).parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, model_path)
@@ -275,6 +306,8 @@ def load_model(model_path=DEFAULT_MODEL_PATH):
 def predict_segments(df, model):
     """Return the cluster number for every row of a customer DataFrame.
 
+    New customers are not outlier-filtered: everyone who signs up should
+    still get an ad, even if their numbers are unusual.
     """
     features = build_features(df)
     return pd.Series(model["pipeline"].predict(features), index=df.index, name="Segment")
@@ -301,11 +334,12 @@ if __name__ == "__main__":
     training = CustomerStorage().get(source="training")
     print(f"Training customers: {len(training)}\n")
 
-    features = remove_outliers(build_features(training))
-    print("How well each number of clusters fits:")
-    print(evaluate_k(features).to_string(index=False), "\n")
+    if training.empty:
+        raise SystemExit("No training data. Run: python scripts/load_data.py")
 
     model = train(training)
+    print("How well each number of clusters fits:")
+    print(model["k_evaluation"].to_string(index=False), "\n")
     print("Cluster profiles:")
     print(model["profile"].round(2).T.to_string(), "\n")
     print("Mismatch with each ad (lower is better):")
