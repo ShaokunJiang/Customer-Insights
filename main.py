@@ -13,7 +13,7 @@ from core.middleware import log_requests
 from core.models import HealthResponse
 from core.utils import setup_logging
 from data_pipeline.segmentation.api import router as segmentation_router
-
+from data_pipeline.visualization.api import router as visualization_router
 # Add each teammate's router here once it exists, e.g.:
 # from data_pipeline.stats.api import router as stats_router
 
@@ -31,4 +31,5 @@ def health():
 
 
 app.include_router(segmentation_router)
+app.include_router(visualization_router)
 # app.include_router(stats_router, prefix="/stats")

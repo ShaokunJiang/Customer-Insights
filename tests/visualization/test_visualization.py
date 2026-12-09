@@ -9,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src import customer_stats
-from src.customer_stats import (
+from data_pipeline.visualization import api as customer_stats
+from data_pipeline.visualization.api import (
     campaign_summary,
     complaint_summary,
     demographics,
@@ -117,42 +117,42 @@ def count_loads(monkeypatch):
 
 
 def test_api_overview(client):
-    r = client.get("/stats/overview")
+    r = client.get("/visualization/overview")
     assert r.status_code == 200
     assert r.json()["n_customers"] == 4
 
 
 def test_api_spending_grouped(client):
-    r = client.get("/stats/spending", params={"group_by": "Education"})
+    r = client.get("/visualization/spending", params={"group_by": "Education"})
     assert r.status_code == 200
     assert "PhD" in r.json()["average_spend"]
 
 
 def test_api_bad_group_returns_400(client):
-    r = client.get("/stats/spending", params={"group_by": "Income"})
+    r = client.get("/visualization/spending", params={"group_by": "Income"})
     assert r.status_code == 400
 
 
 def test_api_missing_table_returns_500(tmp_path, monkeypatch):
     client = make_client(tmp_path / "empty.db", monkeypatch)
-    assert client.get("/stats/overview").status_code == 500
+    assert client.get("/visualization/overview").status_code == 500
 
 
 def test_repeated_request_uses_cache(client, monkeypatch):
     calls = count_loads(monkeypatch)
-    client.get("/stats/spending")
-    client.get("/stats/spending")
+    client.get("/visualization/spending")
+    client.get("/visualization/spending")
     assert calls["n"] == 1  # second identical request came from the cache
 
-    client.get("/stats/spending", params={"group_by": "Education"})
+    client.get("/visualization/spending", params={"group_by": "Education"})
     assert calls["n"] == 2  # different parameters -> different cache key
 
 
 def test_refresh_clears_cache(client, monkeypatch):
     calls = count_loads(monkeypatch)
-    client.get("/stats/overview")
-    client.post("/stats/refresh")
-    client.get("/stats/overview")
+    client.get("/visualization/overview")
+    client.post("/visualization/refresh")
+    client.get("/visualization/overview")
     assert calls["n"] == 2
 
 
@@ -163,35 +163,35 @@ def csv_bytes(df):
 
 def test_upload_loads_data(df, tmp_path, monkeypatch):
     client = make_client(tmp_path / "up.db", monkeypatch)
-    assert client.get("/stats/overview").status_code == 500  # no data yet
+    assert client.get("/visualization/overview").status_code == 500  # no data yet
 
     r = client.post(
-        "/stats/upload",
+        "/visualization/upload",
         files={"file": ("customers.csv", csv_bytes(df), "text/csv")},
     )
     assert r.status_code == 200
     assert r.json()["rows"] == 4
-    assert client.get("/stats/overview").json()["n_customers"] == 4
+    assert client.get("/visualization/overview").json()["n_customers"] == 4
 
 
 def test_upload_clears_cache(client, df):
-    assert client.get("/stats/overview").json()["n_customers"] == 4
+    assert client.get("/visualization/overview").json()["n_customers"] == 4
     bigger = pd.concat([df, df.assign(MntWines=[1, 2, 3, 4])], ignore_index=True)
     client.post(
-        "/stats/upload",
+        "/visualization/upload",
         files={"file": ("customers.csv", csv_bytes(bigger), "text/csv")},
     )
-    assert client.get("/stats/overview").json()["n_customers"] == 8
+    assert client.get("/visualization/overview").json()["n_customers"] == 8
 
 
 def test_upload_rejects_non_csv(client):
-    r = client.post("/stats/upload", files={"file": ("data.txt", b"hello", "text/plain")})
+    r = client.post("/visualization/upload", files={"file": ("data.txt", b"hello", "text/plain")})
     assert r.status_code == 400
 
 
 def test_upload_rejects_missing_columns(client):
     r = client.post(
-        "/stats/upload",
+        "/visualization/upload",
         files={"file": ("customers.csv", b"a,b\n1,2\n", "text/csv")},
     )
     assert r.status_code == 400
