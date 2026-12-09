@@ -1,4 +1,4 @@
-"""Spend prediction: estimate a customer's 2-year spending from demographics."""
+"""Spend prediction: estimate a customer's 2-year spending from demographics.(Aaron)"""
 import logging
 from datetime import date
 import pandas as pd
@@ -29,7 +29,6 @@ MAX_INCOME = 200_000
 
 
 
-
 def clean_data(df):
     """Add Age and TotalSpend, drop bad rows, and keep only the columns we need."""
     df = df.copy()
@@ -48,5 +47,21 @@ def clean_data(df):
         & df["Marital_Status"].isin(MARITAL_STATUSES)
     )
     logger.info("Cleaning removed %d of %d rows", int((~keep).sum()), len(df))
-
     return df.loc[keep, FEATURES + [TARGET]].drop_duplicates().reset_index(drop=True)
+
+
+def split_data(df, test_size=0.2, random_state=42):
+    """Return X_train, X_test, y_train, y_test. The test set is 20% the model never sees."""
+    X = df[FEATURES]
+    y = df[TARGET]
+    return train_test_split(X, y, test_size=test_size, random_state=random_state)
+
+
+def make_pipeline(model):
+    """Turn text columns into numbers, then run the model."""
+    preprocess = ColumnTransformer([
+        # Number columns go in unchanged.
+        ("numbers", "passthrough", NUMERIC_FEATURES),
+        ("categories", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
+    ])
+    return Pipeline([("preprocess", preprocess), ("model", model)])
