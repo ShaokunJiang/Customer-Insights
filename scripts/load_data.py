@@ -12,8 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd
 
 from core.utils import setup_logging, validate_input
-from features.segmentation.clustering import train
-from features.segmentation.storage import CustomerStorage
+from data_pipeline.segmentation.clustering import train
+from data_pipeline.segmentation.storage import CustomerStorage
+
 
 CSV_PATH = "fixtures/customer_segmentation.csv"
 
