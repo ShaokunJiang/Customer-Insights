@@ -6,6 +6,10 @@ from sklearn.compose import ColumnTransformer
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, r2_score
 
 from data_pipeline.segmentation.models import EDUCATION_LEVELS, MARITAL_STATUSES
 
@@ -65,3 +69,38 @@ def make_pipeline(model):
         ("categories", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
     ])
     return Pipeline([("preprocess", preprocess), ("model", model)])
+
+def evaluate(pipeline, X_test, y_test):
+    """How good is a trained model on the test customers?"""
+    # BLANK 1: the method that makes predictions (the "use the model" step)
+    predictions = pipeline.predict(X_test)
+    return {
+        "mae": round(float(mean_absolute_error(y_test, predictions)), 2),
+        # BLANK 2: same pattern as the line above, but with r2_score
+        "r2": round(float(r2_score(y_test, predictions)), 3),
+    }
+
+
+def train(training_df):
+    """Train three models and compare them on the test set."""
+    clean = clean_data(training_df)
+    X_train, X_test, y_train, y_test = split_data(clean)
+
+    candidates = {
+        "baseline": DummyRegressor(strategy="mean"),
+        # BLANK 3: create a linear regression model (look at the imports)
+        "linear_regression": LinearRegression(),
+        "random_forest": RandomForestRegressor(n_estimators=200, min_samples_leaf=5, random_state=42),
+    }
+
+    metrics = {}
+    fitted = {}
+    for name, estimator in candidates.items():
+        # BLANK 4: the method that trains a model on data (the "learn" step)
+        pipeline = make_pipeline(estimator).fit(X_train, y_train)
+        fitted[name] = pipeline
+        # BLANK 5: evaluate on the TEST data. Which two variables hold it?
+        metrics[name] = evaluate(pipeline, X_test, y_test)
+        logger.info("%s: %s", name, metrics[name])
+
+    return {"metrics": metrics, "fitted": fitted}
