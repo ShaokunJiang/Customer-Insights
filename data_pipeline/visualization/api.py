@@ -1,7 +1,8 @@
 """Customer statistics feature (Ryan).
 
-This file is self-contained: it only imports get_connection from the shared
-core (src/database.py) and does not modify any core file.
+Lives in data_pipeline/visualization/api.py and is registered in main.py with
+app.include_router(visualization_router). It only imports get_connection from the
+shared core and does not modify any core file.
 
   1. Settings (database path, column names)
   2. Pure functions that take a DataFrame (easy to unit test)
@@ -17,7 +18,7 @@ from datetime import datetime
 import pandas as pd
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from src.database import get_connection
+from core.database import get_connection
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +157,7 @@ def _cache_set(key, value) -> None:
 
 
 # --------------------------------------------------------- 4. API endpoints
-router = APIRouter(prefix="/stats", tags=["stats"])
+router = APIRouter(prefix="/visualization", tags=["visualization"])
 
 
 def load_customers() -> pd.DataFrame:
@@ -171,7 +172,7 @@ def load_customers() -> pd.DataFrame:
         raise HTTPException(
             status_code=500,
             detail=f"Could not load customer data ({exc}). "
-            "Did you run: python scripts/load_customers.py ?",
+            "Upload the customer CSV first (POST /stats/upload).",
         )
 
 

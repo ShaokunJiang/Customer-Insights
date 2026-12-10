@@ -41,7 +41,7 @@ uploaded = st.sidebar.file_uploader("Customer CSV", type="csv")
 if uploaded is not None and st.sidebar.button("Upload to API"):
     try:
         resp = requests.post(
-            f"{API_URL}/stats/upload",
+            f"{API_URL}/visualization/upload",
             files={"file": (uploaded.name, uploaded.getvalue(), "text/csv")},
             timeout=30,
         )
@@ -64,7 +64,7 @@ group_by = st.sidebar.selectbox(
 )
 
 # ---- headline numbers
-ov = get("/stats/overview")
+ov = get("/visualization/overview")
 if ov:
     c1, c2, c3 = st.columns(3)
     c1.metric("Customers", f"{ov['n_customers']:,}")
@@ -74,7 +74,7 @@ if ov:
 
 # ---- who are the customers
 st.header("Who are our customers?")
-demo = get("/stats/demographics")
+demo = get("/visualization/demographics")
 if demo:
     left, right = st.columns(2)
     if "age_groups" in demo:
@@ -86,7 +86,7 @@ if demo:
 
 # ---- what they buy
 st.header("What do customers buy?")
-sp = get("/stats/spending", group_by=group_by)
+sp = get("/visualization/spending", group_by=group_by)
 if sp:
     data = sp["average_spend"]
     st.caption("Average spend per customer by product category")
@@ -94,7 +94,7 @@ if sp:
 
 # ---- campaigns
 st.header("How many campaigns did it take?")
-cm = get("/stats/campaigns")
+cm = get("/visualization/campaigns")
 if cm:
     left, right = st.columns(2)
     left.subheader("Acceptance rate per campaign")
@@ -104,7 +104,7 @@ if cm:
 
 # ---- complaints
 st.header("Complaints")
-cp = get("/stats/complaints", group_by=group_by)
+cp = get("/visualization/complaints", group_by=group_by)
 if cp:
     st.write(
         f"**{cp['total_complaints']}** complaints "
