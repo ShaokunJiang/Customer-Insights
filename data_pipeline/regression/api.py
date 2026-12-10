@@ -5,13 +5,13 @@ Spend Prediction Endpoints (Aaron)
 import logging
 from functools import lru_cache
 from typing import Literal
-from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from .spend_model import load_model, predict_spend
 from datetime import datetime
 from core.database import get_connection
 from data_pipeline.segmentation import DEFAULT_DB_PATH
-
+from fastapi import APIRouter, HTTPException, Query
+from core.cache import Cache
 
 
 logger = logging.getLogger(__name__)
@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 # All endpoints in this file start with /regression, e.g. /regression/predict
 router = APIRouter(prefix="/regression", tags=["regression"])
 DB_PATH = DEFAULT_DB_PATH
+metrics_cache = Cache("regression", ttl=300)   # cached results expire after 5 minutes
 
 # Only these exact values are allowed. Anything else -> 422 error.
 Education = Literal["Basic", "2n Cycle", "Graduation", "Master", "PhD"]
@@ -42,7 +43,7 @@ class SpendPrediction(BaseModel):
     predicted_spend: float
 
 
-@lru_cache   # load the model file once, then reuse it for every request (faster)
+@lru_cache  # load the model file once, then reuse it for every request (faster)
 def get_model():
     return load_model()
 
@@ -101,3 +102,47 @@ def save_prediction(customer, predicted_spend):
         return cursor.lastrowid
     finally:
         connection.close()
+
+@router.post("/predict", response_model=SpendPrediction)
+def predict(customer: SpendInput):
+    """Customer info in -> predicted 2-year spend out (also saved to the database)."""
+    model = require_model()
+    data = customer.model_dump()  # turn the SpendInput into a plain dictionary
+    spend = predict_spend(data, model)
+    new_id = save_prediction(data, spend)
+    logger.info("Predicted spend %.2f for prediction id=%d", spend, new_id)
+    return SpendPrediction(id=new_id, predicted_spend=spend)
+
+
+@router.get("/history")
+def history(limit: int = Query(20, ge=1, le=500)):
+    """The most recent predictions, newest first."""
+    create_prediction_table()
+    connection = get_connection(DB_PATH)
+    try:
+        rows = connection.execute(
+            "SELECT * FROM spend_predictions ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    finally:
+        connection.close()
+    return {"predictions": [dict(row) for row in rows]}
+
+
+@router.get("/metrics")
+def metrics():
+    """Model accuracy and coefficients. Cached, since they only change when you retrain."""
+    cached = metrics_cache.get("metrics")
+    if cached is not None:
+        return cached          # fast path: already have it
+
+    model = require_model()
+    response = {
+        "metrics": model["metrics"],
+        "coefficients": model["coefficients"],
+        "n_train": model["n_train"],
+        "n_test": model["n_test"],
+    }
+    # BLANK 4: store response in the cache under the key "metrics" (the opposite of .get)
+    metrics_cache.set("metrics", response)
+    return response
