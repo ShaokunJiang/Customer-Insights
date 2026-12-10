@@ -8,11 +8,17 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from .spend_model import load_model, predict_spend
+from datetime import datetime
+from core.database import get_connection
+from data_pipeline.segmentation import DEFAULT_DB_PATH
+
+
 
 logger = logging.getLogger(__name__)
 
 # All endpoints in this file start with /regression, e.g. /regression/predict
 router = APIRouter(prefix="/regression", tags=["regression"])
+DB_PATH = DEFAULT_DB_PATH
 
 # Only these exact values are allowed. Anything else -> 422 error.
 Education = Literal["Basic", "2n Cycle", "Graduation", "Master", "PhD"]
@@ -50,3 +56,48 @@ def require_model():
             status_code=503,
             detail="Spend model not trained. Run: python -m data_pipeline.regression.spend_model",
         )
+
+
+def create_prediction_table():
+    """Make the spend_predictions table if it doesn't exist yet."""
+    connection = get_connection(DB_PATH)
+    try:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS spend_predictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                Age INTEGER, Income REAL, Education TEXT, Marital_Status TEXT,
+                Kidhome INTEGER, Teenhome INTEGER,
+                predicted_spend REAL NOT NULL
+            )
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def save_prediction(customer, predicted_spend):
+    """Save one prediction and return its new id."""
+    create_prediction_table()
+    connection = get_connection(DB_PATH)
+    try:
+        cursor = connection.execute(
+            "INSERT INTO spend_predictions (created_at, Age, Income, Education, Marital_Status, "
+            "Kidhome, Teenhome, predicted_spend) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                datetime.now().isoformat(timespec="seconds"),
+                customer["Age"],
+                customer["Income"],
+                customer["Education"],
+                customer["Marital_Status"],
+                customer["Kidhome"],
+                customer["Teenhome"],
+                "predicted_spend",
+            ),
+        )
+        connection.commit()
+        return cursor.lastrowid
+    finally:
+        connection.close()
