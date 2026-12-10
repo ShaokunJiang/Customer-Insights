@@ -95,7 +95,7 @@ def save_prediction(customer, predicted_spend):
                 customer["Marital_Status"],
                 customer["Kidhome"],
                 customer["Teenhome"],
-                "predicted_spend",
+                predicted_spend,
             ),
         )
         connection.commit()

@@ -2,7 +2,9 @@
 import numpy as np
 import pandas as pd
 import pytest
-
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from data_pipeline.regression import api as regression_api
 from data_pipeline.regression.spend_model import clean_data, load_model, predict_spend, train
 
 GOOD_CUSTOMER = {"Age": 45, "Income": 60000, "Education": "Graduation",
@@ -57,3 +59,51 @@ def test_predict_spend_returns_non_negative_number(model_path):
     spend = predict_spend(GOOD_CUSTOMER, load_model(model_path))
     assert isinstance(spend, float)
     assert spend > 0
+
+@pytest.fixture
+def client(model_path, tmp_path, monkeypatch):
+    """A fake API client using the fake model and a temporary database."""
+    monkeypatch.setattr(regression_api, "DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setattr(regression_api, "get_model", lambda: load_model(model_path))
+    regression_api.metrics_cache.invalidate()   # start each test with an empty cache
+    app = FastAPI()
+    app.include_router(regression_api.router)
+    return TestClient(app)
+
+
+def test_api_predict_saves_to_history(client):
+    r = client.post("/regression/predict", json=GOOD_CUSTOMER)
+    # BLANK 1: the status code for a successful request
+    assert r.status_code == 200
+    history = client.get("/regression/history").json()["predictions"]
+    # BLANK 2: we made exactly one prediction, so how many rows should history have?
+    assert len(history) == 1
+    assert history[0]["predicted_spend"] == r.json()["predicted_spend"]
+
+
+def test_api_rejects_bad_education(client):
+    # GOOD_CUSTOMER | {...} makes a copy of the customer with one value replaced
+    r = client.post("/regression/predict", json=GOOD_CUSTOMER | {"Education": "banana"})
+    assert r.status_code == 422
+
+
+def test_api_rejects_negative_income(client):
+    # BLANK 4: same as the test above, but replace Income with -5
+    r = client.post("/regression/predict", json=GOOD_CUSTOMER | {"Income": -5})
+    assert r.status_code == 422
+
+
+def test_api_metrics(client):
+    r = client.get("/regression/metrics")
+    assert r.status_code == 200
+    assert "linear_regression" in r.json()["metrics"]
+
+
+def test_api_without_model_returns_503(monkeypatch):
+    def missing():
+        raise FileNotFoundError
+    monkeypatch.setattr(regression_api, "get_model", missing)
+    regression_api.metrics_cache.invalidate()
+    app = FastAPI()
+    app.include_router(regression_api.router)
+    assert TestClient(app).get("/regression/metrics").status_code == 503
