@@ -59,7 +59,7 @@ with tab_model:
         # Income's coefficient is per $1, which is tiny, so show it per $1,000 instead.
         coefficients["Income"] = coefficients["Income"] * 1000
         coefficients = coefficients.rename({"Income": "Income (per $1k)"})
-        st.bar_chart(coefficients)
+        st.bar_chart(coefficients.sort_values(), horizontal=True)
 
 #  Tab 3: history from SQLite 
 with tab_history:
