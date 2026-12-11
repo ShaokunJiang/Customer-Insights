@@ -191,7 +191,7 @@ Estimates how much a customer will spend over 2 years using linear regression.
    metrics), and **History** (past predictions).
 
 ## Files
-[AARON: list your files, for example `data_pipeline/regression/spend_model.py`,
+[`data_pipeline/regression/spend_model.py`,
 `api.py`, `pages/3_Linear_Regression.py`, and `tests/regression/test_regression.py`]
 
 ## Run it
@@ -202,9 +202,6 @@ Then start the API and Streamlit as above and open **Linear Regression**.
 
 ## API endpoints
 `POST /regression/predict` · `GET /regression/history` · `GET /regression/metrics`
-
-## Limitations
-[AARON: add the held-out evaluation results and the main limitations of the model]
 
 
 
