@@ -7,7 +7,7 @@ shared core and does not modify any core file.
   1. Settings (database path, column names)
   2. Pure functions that take a DataFrame (easy to unit test)
   3. A small TTL cache for this feature's API responses
-  4. FastAPI router with the /stats endpoints
+  4. FastAPI router with the /visualization endpoints
 """
 import csv
 import io
@@ -43,12 +43,20 @@ CAMPAIGN_COLS = [
     "Response",
 ]
 GROUPABLE = ["Education", "Marital_Status"]  # columns the user may group by
+MARITAL_STATUSES = ["Single", "Together", "Married", "Divorced", "Widow"]
 
 
 # ------------------------------------------------------- 2. pure functions
 def _check_group(df: pd.DataFrame, group_by: str) -> None:
     if group_by not in GROUPABLE or group_by not in df.columns:
         raise ValueError(f"group_by must be one of {GROUPABLE}")
+
+
+def _clean_groups(df: pd.DataFrame, group_by: str) -> pd.DataFrame:
+    """Keep only valid marital statuses (drops odd labels such as YOLO, Absurd, Alone)."""
+    if group_by == "Marital_Status":
+        return df[df["Marital_Status"].isin(MARITAL_STATUSES)]
+    return df
 
 
 def overview(df: pd.DataFrame) -> dict:
@@ -74,6 +82,7 @@ def spending_by_category(df: pd.DataFrame, group_by: str | None = None) -> dict:
     if group_by is None:
         return {"average_spend": renamed[cats].mean().round(2).to_dict()}
     _check_group(df, group_by)
+    renamed = _clean_groups(renamed, group_by)
     grouped = renamed.groupby(group_by)[cats].mean().round(2)
     return {"average_spend": grouped.to_dict(orient="index")}
 
@@ -103,8 +112,9 @@ def complaint_summary(df: pd.DataFrame, group_by: str | None = None) -> dict:
     }
     if group_by:
         _check_group(df, group_by)
+        cleaned = _clean_groups(df, group_by)
         out["by_group"] = {
-            k: int(v) for k, v in df.groupby(group_by)["Complain"].sum().items()
+            k: int(v) for k, v in cleaned.groupby(group_by)["Complain"].sum().items()
         }
     return out
 
@@ -129,7 +139,8 @@ def demographics(df: pd.DataFrame) -> dict:
         }
     for col in GROUPABLE:
         if col in df.columns:
-            out[col] = {str(k): int(v) for k, v in df[col].value_counts().items()}
+            counts = _clean_groups(df, col)[col].value_counts()
+            out[col] = {str(k): int(v) for k, v in counts.items()}
     if not out:
         raise ValueError("No demographic columns found")
     return out
@@ -172,7 +183,7 @@ def load_customers() -> pd.DataFrame:
         raise HTTPException(
             status_code=500,
             detail=f"Could not load customer data ({exc}). "
-            "Upload the customer CSV first (POST /stats/upload).",
+            "Upload the customer CSV first (POST /visualization/upload).",
         )
 
 
